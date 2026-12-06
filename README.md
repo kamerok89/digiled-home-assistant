@@ -36,7 +36,7 @@ Zmianę adresu lub tokenu obsługuje menu Konfiguruj ponownie / Reconfigure.
 - Konfiguracja sprzętowa: całkowita liczba LED, kolejność RGB i początek/liczba LED sceny.
 - Diagnostyka: aktywne sceny, nazwa/faza/krok schematu, pozostały czas kroku,
   aktywność schematu i błąd wykonania.
-- Stan odczytywany co 5 sekund i po poleceniach; nowe sceny dodawane automatycznie.
+- Stan odczytywany co 2 sekundy i w tle po poleceniach; nowe sceny dodawane automatycznie.
 - Wersja firmware i odnośnik do portalu w informacjach urządzenia.
 
 Światło główne pokazuje globalne parametry i włącza wszystkie sceny.
@@ -84,3 +84,12 @@ OTA pozostają w portalu digiLed; obecne External API nie udostępnia ich pełne
 `python test/test-controls.py` — zachowanie encji na minimalnych interfejsach HA.
 Testy encji nie uruchamiają pełnego Home Assistant. Nowe funkcje należy sprawdzić
 na kontrolerze po instalacji, w tym suwaki, dziedziczenie i ustawienia sprzętowe.
+
+## Szybkie przełączanie
+
+Stan przełączników świateł odpowiada `desiredOn` kontrolera, a nie samemu trwaniu
+animacji. Po poleceniu wyłączenia przełącznik jest wyłączony także podczas efektu
+Stop, dzięki czemu kolejne kliknięcie wysyła włączenie i może przerwać wygaszanie.
+Stan jest aktualizowany po potwierdzeniu polecenia HTTP. Pełne odświeżenie odbywa
+się w tle i nie blokuje następnej komendy; okresowy odczyt trwa co 2 sekundy.
+Spóźniony odczyt rozpoczęty przed nowszą komendą nie nadpisuje jej potwierdzenia.

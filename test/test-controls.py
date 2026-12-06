@@ -20,6 +20,21 @@ class SwitchEntity: pass
 class SensorEntity: pass
 class BinarySensorEntity: pass
 class HAError(Exception): pass
+class LightEntity: pass
+
+class CoordinatorStub:
+    def __init__(self, hass, logger, **kwargs):
+        self.hass = hass
+        self.config_entry = kwargs["config_entry"]
+        self.data = None
+        self.last_update_success = True
+        self.refresh_started = asyncio.Event()
+        self.release_refresh = asyncio.Event()
+    def async_set_updated_data(self, data): self.data = data
+    async def async_request_refresh(self):
+        self.refresh_started.set()
+        await self.release_refresh.wait()
+
 
 def load_modules():
     modules = {}
@@ -36,11 +51,17 @@ def load_modules():
     module("homeassistant.components.sensor", SensorEntity=SensorEntity)
     module("homeassistant.components.binary_sensor", BinarySensorEntity=BinarySensorEntity, BinarySensorDeviceClass=types.SimpleNamespace(PROBLEM="problem"))
     module("homeassistant.core", callback=lambda f: f)
+    module("homeassistant.components.light", LightEntity=LightEntity,
+           ColorMode=types.SimpleNamespace(HS="hs", COLOR_TEMP="color_temp"),
+           ATTR_BRIGHTNESS="brightness", ATTR_HS_COLOR="hs_color", ATTR_COLOR_TEMP_KELVIN="color_temp_kelvin")
+    module("homeassistant.const", CONF_HOST="host", CONF_TOKEN="token")
+    module("homeassistant.helpers.aiohttp_client", async_get_clientsession=lambda hass: None)
+    module("homeassistant.helpers.update_coordinator", DataUpdateCoordinator=CoordinatorStub, UpdateFailed=HAError)
     module("homeassistant.helpers.entity", EntityCategory=types.SimpleNamespace(CONFIG="config", DIAGNOSTIC="diagnostic"))
-    module("homeassistant.exceptions", HomeAssistantError=HAError)
+    module("homeassistant.exceptions", HomeAssistantError=HAError, ConfigEntryAuthFailed=HAError)
     result = {}
     with patch.dict(sys.modules, modules):
-        for name in ("const", "number", "switch", "sensor", "binary_sensor", "select"):
+        for name in ("const", "number", "switch", "sensor", "binary_sensor", "select", "light", "__init__"):
             spec = importlib.util.spec_from_file_location(f"ha_test_components.{name}", ROOT / f"{name}.py")
             item = importlib.util.module_from_spec(spec)
             sys.modules[spec.name] = item
@@ -120,5 +141,81 @@ class ControlsTests(unittest.IsolatedAsyncioTestCase):
         listeners[0]()
         self.assertEqual(len(added), initial + 7)
         self.assertEqual(len({e._attr_unique_id for e in added}), len(added))
+
+
+class CommandLatencyTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.tasks = []
+        def create_background(hass, coro, name):
+            task = asyncio.create_task(coro)
+            self.tasks.append(task)
+            return task
+        entry = types.SimpleNamespace(async_create_background_task=create_background)
+        self.api = types.SimpleNamespace(get=AsyncMock(return_value={"ok": True, "state": {}}),
+                                         effects_for_language=AsyncMock(return_value={}))
+        self.c = M["__init__"].DigiLedCoordinator(None, entry, self.api, {"device_id": "test"})
+        self.c.data = {"scenes": [{"id": 2, "running": True, "desiredOn": True},
+                                 {"id": 3, "running": False, "desiredOn": False}],
+                       "state": {"global": {}}}
+
+    async def asyncTearDown(self):
+        for task in self.tasks: task.cancel()
+        await asyncio.gather(*self.tasks, return_exceptions=True)
+
+    async def test_stopping_scene_is_off_and_can_be_turned_on_again(self):
+        light = M["light"].DigiLedLight(self.c, 2)
+        await light.async_turn_off()
+        self.assertFalse(light.is_on)
+        self.assertTrue(light.scene["running"])
+        await light.async_turn_on()
+        self.assertTrue(light.is_on)
+        self.assertEqual([call.args[0] for call in self.api.get.await_args_list],
+                         ["/api/ext/scene/off", "/api/ext/scene/on"])
+
+    async def test_commands_finish_even_when_refresh_is_blocked(self):
+        await asyncio.wait_for(self.c.command("scene/off", id=2), 0.2)
+        await self.c.refresh_started.wait()
+        await asyncio.wait_for(self.c.command("scene/on", id=2), 0.2)
+        self.assertEqual(len(self.tasks), 1)
+        self.assertTrue(self.c.data["scenes"][0]["desiredOn"])
+
+    async def test_global_toggle_uses_requested_state_not_animation(self):
+        light = M["light"].DigiLedLight(self.c, 0)
+        await light.async_turn_off()
+        self.assertFalse(light.is_on)
+        self.assertTrue(self.c.data["scenes"][0]["running"])
+        await light.async_turn_on()
+        self.assertTrue(light.is_on)
+        self.assertTrue(all(s["desiredOn"] for s in self.c.data["scenes"]))
+
+    async def test_old_poll_cannot_undo_new_command(self):
+        started, release = asyncio.Event(), asyncio.Event()
+        old = {"scenes": [{"id": 2, "running": True, "desiredOn": True}], "state": {"global": {}}}
+        async def get(path, **params):
+            if path == "/api/ext/scenes":
+                started.set()
+                await release.wait()
+                return old
+            return {"ok": True, "state": {}}
+        self.api.get = get
+        poll = asyncio.create_task(self.c._async_update_data())
+        await started.wait()
+        await self.c.command("scene/off", id=2)
+        release.set()
+        data = await poll
+        self.assertFalse(data["scenes"][0]["desiredOn"])
+
+    async def test_failed_command_does_not_change_switch(self):
+        # Import uses the same class loaded by the coordinator's relative import.
+        error_class = M["__init__"].DigiLedError
+        self.api.get.side_effect = error_class("offline")
+        with self.assertRaises(HAError): await self.c.command("scene/off", id=2)
+        self.assertTrue(self.c.data["scenes"][0]["desiredOn"])
+        self.assertEqual(self.tasks, [])
+
+    async def test_legacy_state_fallback(self):
+        requested = M["light"].scene_requested_on
+        self.assertTrue(requested({"running": True}))
+        self.assertFalse(requested({"running": True, "desiredOn": False}))
 
 if __name__ == "__main__": unittest.main(verbosity=2)

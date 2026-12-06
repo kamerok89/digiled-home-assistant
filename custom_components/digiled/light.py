@@ -9,6 +9,11 @@ from .entity import DigiLedEntity
 PARALLEL_UPDATES = 1
 
 
+def scene_requested_on(scene):
+    """Stopping is logically off, even while LEDs are still fading."""
+    return bool(scene.get("desiredOn", scene.get("running", False)))
+
+
 async def async_setup_entry(hass, entry, async_add_entities):
     coordinator = hass.data[DOMAIN][entry.entry_id]
     known = set()
@@ -58,8 +63,8 @@ class DigiLedLight(DigiLedEntity, LightEntity):
     @property
     def is_on(self):
         if self.scene_id:
-            return bool((self.scene or {}).get("running"))
-        return any(s.get("running") for s in self.coordinator.data["scenes"])
+            return scene_requested_on(self.scene or {})
+        return any(scene_requested_on(s) for s in self.coordinator.data["scenes"])
 
     @property
     def brightness(self):
