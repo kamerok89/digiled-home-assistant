@@ -35,12 +35,12 @@ class DigiLedApi:
         self._effects = None
         self._effects_retry_at = 0
 
-    async def get(self, path, *, require_ok=True, **params):
+    async def get(self, path, *, require_ok=True, timeout_seconds=10, **params):
         headers = {"Authorization": f"Bearer {self.token}"} if self.token else {}
         try:
             async with self.session.get(
                 f"{self.host}{path}", params=params, headers=headers,
-                timeout=aiohttp.ClientTimeout(total=10), allow_redirects=False,
+                timeout=aiohttp.ClientTimeout(total=timeout_seconds), allow_redirects=False,
             ) as response:
                 if response.status in (401, 403):
                     raise DigiLedAuthError("Token rejected or API access denied")

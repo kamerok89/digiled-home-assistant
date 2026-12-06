@@ -9,6 +9,6 @@
   "integration_type": "device",
   "iot_class": "local_polling",
   "requirements": [],
-  "version": "1.1.1",
+  "version": "1.2.0",
   "issue_tracker": "https://github.com/kamerok89/digiled-home-assistant/issues"
 }

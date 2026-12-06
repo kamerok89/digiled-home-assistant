@@ -48,7 +48,7 @@ def load_modules():
     module("homeassistant.components.number", NumberEntity=NumberEntity, NumberMode=types.SimpleNamespace(SLIDER="slider", BOX="box"))
     module("homeassistant.components.select", SelectEntity=SelectEntity)
     module("homeassistant.components.switch", SwitchEntity=SwitchEntity)
-    module("homeassistant.components.sensor", SensorEntity=SensorEntity)
+    module("homeassistant.components.sensor", SensorEntity=SensorEntity, SensorDeviceClass=types.SimpleNamespace(DURATION="duration", TEMPERATURE="temperature", FREQUENCY="frequency", DATA_SIZE="data_size"), SensorStateClass=types.SimpleNamespace(MEASUREMENT="measurement"))
     module("homeassistant.components.binary_sensor", BinarySensorEntity=BinarySensorEntity, BinarySensorDeviceClass=types.SimpleNamespace(PROBLEM="problem"))
     module("homeassistant.core", callback=lambda f: f)
     module("homeassistant.components.light", LightEntity=LightEntity,
@@ -61,7 +61,7 @@ def load_modules():
     module("homeassistant.exceptions", HomeAssistantError=HAError, ConfigEntryAuthFailed=HAError)
     result = {}
     with patch.dict(sys.modules, modules):
-        for name in ("const", "number", "switch", "sensor", "binary_sensor", "select", "light", "__init__"):
+        for name in ("const", "telemetry", "number", "switch", "sensor", "binary_sensor", "select", "light", "__init__"):
             spec = importlib.util.spec_from_file_location(f"ha_test_components.{name}", ROOT / f"{name}.py")
             item = importlib.util.module_from_spec(spec)
             sys.modules[spec.name] = item
@@ -217,5 +217,65 @@ class CommandLatencyTests(unittest.IsolatedAsyncioTestCase):
         requested = M["light"].scene_requested_on
         self.assertTrue(requested({"running": True}))
         self.assertFalse(requested({"running": True, "desiredOn": False}))
+
+
+class TelemetryTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.live = {"uptime_ms": 123456, "cpu": {"core0_pct": 12, "core1_pct": 34,
+                     "freq_mhz": 240, "core_count": 2, "temp_valid": True, "temp_c": 45.5},
+                     "heap": {"total": 1000, "used": 250, "free": 750},
+                     "psram": {"total": 8000, "used": 2000, "free": 6000}}
+        self.storage = {"fs": {"total": 10000, "used": 3500, "free": 6500},
+                        "config_fs": {"total": 1000, "used": 100, "free": 900},
+                        "flash": {"sketch_size": 12345, "sketch_free": 6789}}
+
+    async def test_native_units_and_percentages(self):
+        data = M["telemetry"].normalize_telemetry(self.live, self.storage)
+        self.assertEqual(data["uptime"], 123.456)
+        self.assertEqual(data["heap_percent"], 25)
+        self.assertEqual(data["fs_percent"], 35)
+        self.assertEqual(data["config_fs_percent"], 10)
+        self.assertEqual(data["psram_free"], 6000)
+        self.assertEqual(data["temperature"], 45.5)
+
+    async def test_disabled_or_missing_metrics_are_not_zero(self):
+        self.live["cpu"]["temp_valid"] = False
+        self.live["cpu"]["core_count"] = 1
+        self.live["psram"] = {"total": 0, "used": 0, "free": 0}
+        data = M["telemetry"].normalize_telemetry(self.live, None)
+        for key in ("temperature", "cpu1", "psram_free", "fs_free"):
+            self.assertNotIn(key, data)
+        self.assertEqual(M["telemetry"].normalize_telemetry({"ok": True, "disabled": True}, None), {})
+
+    async def test_optional_endpoint_failure_preserves_other_metrics(self):
+        async def get(path, **params):
+            if path.endswith("/live"): raise M["telemetry"].DigiLedError("denied")
+            self.assertEqual(params, {"timeout_seconds": 3})
+            return self.storage
+        parent = types.SimpleNamespace(api=types.SimpleNamespace(get=get), info={"device_id": "test"})
+        c = M["telemetry"].DigiLedTelemetryCoordinator(None, object(), parent)
+        data = await c._async_update_data()
+        self.assertEqual(data["fs_used"], 3500)
+        self.assertNotIn("uptime", data)
+
+    async def test_sensor_availability_metadata_and_language(self):
+        c = types.SimpleNamespace(info={"device_id": "test"}, data=M["telemetry"].normalize_telemetry(self.live, self.storage),
+              parent=types.SimpleNamespace(data={"lang": "pl"}), last_update_success=True)
+        e = M["sensor"].DigiLedTelemetrySensor(c, "heap_used")
+        self.assertTrue(e.available)
+        self.assertEqual(e.native_value, 250)
+        self.assertEqual(e.extra_state_attributes, {"total_bytes": 1000})
+        self.assertEqual(e._attr_device_class, "data_size")
+        self.assertIn("zajęte", e.name)
+        c.data = {}
+        self.assertFalse(e.available)
+        self.assertIsNone(e.native_value)
+
+    async def test_nonfinite_and_negative_metrics_are_ignored(self):
+        self.live["heap"]["free"] = -1
+        self.live["cpu"]["temp_c"] = float("nan")
+        data = M["telemetry"].normalize_telemetry(self.live, None)
+        self.assertNotIn("heap_free", data)
+        self.assertNotIn("temperature", data)
 
 if __name__ == "__main__": unittest.main(verbosity=2)

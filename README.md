@@ -93,3 +93,26 @@ Stop, dzięki czemu kolejne kliknięcie wysyła włączenie i może przerwać wy
 Stan jest aktualizowany po potwierdzeniu polecenia HTTP. Pełne odświeżenie odbywa
 się w tle i nie blokuje następnej komendy; okresowy odczyt trwa co 2 sekundy.
 Spóźniony odczyt rozpoczęty przed nowszą komendą nie nadpisuje jej potwierdzenia.
+
+## Diagnostyka kontrolera
+
+Od wersji 1.2.0 sekcja **Diagnostyka** zawiera dodatkowe sensory:
+
+- czas pracy od uruchomienia (sekundy, klasa czasu trwania HA),
+- temperaturę procesora, obciążenie CPU 0/1 i taktowanie,
+- zajętą i wolną pamięć RAM i PSRAM oraz procent wykorzystania,
+- zajęte i wolne miejsce plików portalu i konfiguracji oraz procent wykorzystania,
+- rozmiar firmware i wolne miejsce na firmware.
+
+Sensory pamięci mają jednostkę bajtów i klasę rozmiaru danych HA, co pozwala
+wybrać w HA np. KiB lub MiB. Całkowita pojemność jest dostępna w atrybucie
+`total_bytes`. Dane są odczytywane co 30 sekund przez osobny koordynator;
+nie są częścią kolejki poleceń świateł.
+
+Dane CPU, pamięci i uptime wymagają włączonej diagnostyki w digiLed. PSRAM
+bez fizycznej pamięci i temperatura bez prawidłowego pomiaru są niedostępne.
+Odmowa dostępu, wyłączona diagnostyka lub starszy firmware pozostawiają
+odpowiednie sensory niedostępne; nie blokują działania świateł. Integracja
+nie loguje się automatycznie hasłem portalu ani nie zmienia ustawień diagnostyki.
+Nowe sensory wykorzystują istniejące `/api/diag/perf/live` i
+`/api/diag/perf/storage`; ta zmiana nie wymaga aktualizacji firmware.
