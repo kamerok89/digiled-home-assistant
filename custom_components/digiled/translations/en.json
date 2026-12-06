@@ -1,0 +1,41 @@
+{
+  "title": "digiLed",
+  "config": {
+    "step": {
+      "user": {
+        "title": "digiLed",
+        "description": "Enable External API in the digiLed portal. Enter the controller address and token if required.",
+        "data": {
+          "host": "IP address or hostname",
+          "token": "External API token (optional)"
+        }
+      },
+      "reconfigure": {
+        "title": "digiLed",
+        "description": "Enable External API in the digiLed portal. Enter the controller address and token if required.",
+        "data": {
+          "host": "IP address or hostname",
+          "token": "External API token (optional)"
+        }
+      },
+      "reauth_confirm": {
+        "title": "digiLed",
+        "description": "Enable External API in the digiLed portal. Enter the controller address and token if required.",
+        "data": {
+          "token": "External API token (optional)"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Cannot connect. Check External API and the IP allowlist.",
+      "invalid_auth": "Invalid token or access denied.",
+      "invalid_host": "Enter an IP address or HTTP(S) origin without a path."
+    },
+    "abort": {
+      "already_configured": "Device already configured.",
+      "wrong_device": "Address belongs to a different controller.",
+      "reconfigure_successful": "Connection updated.",
+      "reauth_successful": "Token updated."
+    }
+  }
+}

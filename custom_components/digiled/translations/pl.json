@@ -1,0 +1,41 @@
+{
+  "title": "digiLed",
+  "config": {
+    "step": {
+      "user": {
+        "title": "digiLed",
+        "description": "Włącz External API w portalu digiLed. Podaj adres kontrolera i token, jeśli jest wymagany.",
+        "data": {
+          "host": "Adres IP lub nazwa hosta",
+          "token": "Token External API (opcjonalny)"
+        }
+      },
+      "reconfigure": {
+        "title": "digiLed",
+        "description": "Włącz External API w portalu digiLed. Podaj adres kontrolera i token, jeśli jest wymagany.",
+        "data": {
+          "host": "Adres IP lub nazwa hosta",
+          "token": "Token External API (opcjonalny)"
+        }
+      },
+      "reauth_confirm": {
+        "title": "digiLed",
+        "description": "Włącz External API w portalu digiLed. Podaj adres kontrolera i token, jeśli jest wymagany.",
+        "data": {
+          "token": "Token External API (opcjonalny)"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Nie można połączyć się z digiLed. Sprawdź External API i białą listę IP.",
+      "invalid_auth": "Nieprawidłowy token lub odmowa dostępu.",
+      "invalid_host": "Podaj adres IP lub adres HTTP(S) bez ścieżki."
+    },
+    "abort": {
+      "already_configured": "To urządzenie jest już dodane.",
+      "wrong_device": "Adres wskazuje inny kontroler.",
+      "reconfigure_successful": "Zapisano nowe dane połączenia.",
+      "reauth_successful": "Zaktualizowano token."
+    }
+  }
+}
