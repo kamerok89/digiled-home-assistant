@@ -42,6 +42,8 @@ class DigiLedSchemeButton(DigiLedEntity, ButtonEntity):
     @property
     def name(self):
         if self.scheme_id <= 0:
+            if self.coordinator.data.get("lang") == "pl":
+                return "Zatrzymaj schematy" if self.scheme_id == 0 else "Zatrzymaj schematy natychmiast"
             return "Stop schemes" if self.scheme_id == 0 else "Stop schemes immediately"
         return (self.item or {}).get("name", f"Scheme {self.scheme_id}")
 

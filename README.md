@@ -30,6 +30,12 @@ Zmianę adresu lub tokenu obsługuje menu Konfiguruj ponownie / Reconfigure.
   Zmiana języka jest wykrywana przy kolejnym odczycie, bez restartu HA.
   Brak tłumaczenia zachowuje techniczną nazwę efektu.
 - Uruchamianie zapisanych schematów i dwa tryby zatrzymania, gdy API je obsługuje.
+- Suwaki szybkości Start/Run/Stop (0–1000) dla każdej sceny i globalnie.
+- Opóźnienia Start/Stop (0–60000 ms) dla scen i globalnie.
+- Przełączniki koloru globalnego i szybkości globalnej dla każdej sceny.
+- Konfiguracja sprzętowa: całkowita liczba LED, kolejność RGB i początek/liczba LED sceny.
+- Diagnostyka: aktywne sceny, nazwa/faza/krok schematu, pozostały czas kroku,
+  aktywność schematu i błąd wykonania.
 - Stan odczytywany co 5 sekund i po poleceniach; nowe sceny dodawane automatycznie.
 - Wersja firmware i odnośnik do portalu w informacjach urządzenia.
 
@@ -47,3 +53,34 @@ Pierwsza wersja testowa. Klient HTTP przeszedł testy automatyczne; pełny test
 na rzeczywistym Home Assistant i kontrolerze pozostaje do wykonania.
 Repozytorium jest publiczne i można je instalować z linku; nie jest to wpis
 w domyślnym katalogu Home Assistant.
+
+## Suwaki i ustawienia
+
+Po aktualizacji integracji uruchom ponownie HA. Na stronie kontrolera pojawią się
+osobne encje, np. **Noc Szybkość Start**, **Noc Szybkość Run**, **Noc Szybkość Stop**.
+Szybkość używa skali digiLed 0–1000, nie jednostki czasu ani procentów.
+Przesunięcie suwaka ustawia lokalną szybkość danej sceny; pozostałe dwie szybkości
+są pobierane z kontrolera i zachowywane. Włączenie przełącznika **Szybkość globalna**
+przywraca dziedziczenie. Wyłączenie dziedziczenia zachowuje aktualne wartości.
+Analogicznie działa **Kolor globalny**, także dla temperatury bieli.
+
+Opóźnienia są wpisywane w milisekundach. Globalne opóźnienie ustawia je wszystkim
+scenom; przy różnych opóźnieniach odczyt globalny odpowiada pierwszej scenie.
+Zmiana parametrów korzysta z istniejącego zapisu konfiguracji w firmware i może
+przerwać wykonywany schemat tak samo jak sterowanie w portalu.
+
+Ustawienia liczby LED, kolejności kolorów i zakresów scen znajdują się w sekcji
+**Konfiguracja**. Początek zakresu LED jest liczony od zera, zgodnie z External API.
+Zakres musi mieścić się w całkowitej liczbie LED; nieprawidłową konfigurację odrzuca
+kontroler, a HA pokazuje błąd polecenia. Zmiana liczby LED może zmienić zakresy scen
+zgodnie z zachowaniem firmware. Te ustawienia są od razu stosowane w kontrolerze.
+
+Edycja kroków schematów, konfiguracja Wi-Fi, MQTT, MiLight/TF-Bus/Modbus i aktualizacje
+OTA pozostają w portalu digiLed; obecne External API nie udostępnia ich pełnej edycji.
+
+## Testy
+
+`python test/test-home-assistant.py` — klient na lokalnym serwerze HTTP (wymaga aiohttp).
+`python test/test-controls.py` — zachowanie encji na minimalnych interfejsach HA.
+Testy encji nie uruchamiają pełnego Home Assistant. Nowe funkcje należy sprawdzić
+na kontrolerze po instalacji, w tym suwaki, dziedziczenie i ustawienia sprzętowe.

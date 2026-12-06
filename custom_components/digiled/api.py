@@ -86,3 +86,49 @@ class DigiLedApi:
         self._effects_language = language
         self._effects_retry_at = retry_at
         return localized
+
+    async def set_parameter(self, scene_id, kind, value):
+        """Read current values before writing APIs that require whole groups.
+
+        The coordinator serializes this complete read/modify/write operation.
+        """
+        if scene_id:
+            source = (await self.get("/api/ext/scene", id=scene_id))["scene"]
+            target, params = "scene", {"id": scene_id}
+        else:
+            source = (await self.get("/api/ext/global"))["global"]
+            target, params = "global", {}
+        if kind.startswith("speed_"):
+            phase = kind.removeprefix("speed_")
+            params.update({p: source[f"{p}Speed"] for p in ("start", "run", "stop")})
+            params[phase] = value
+            if scene_id:
+                params["mode"] = "local"
+            endpoint = "speed"
+        elif kind.startswith("delay_"):
+            phase = kind.removeprefix("delay_")
+            params.update({p: source[f"{p}Delay"] for p in ("start", "stop")})
+            params[phase] = value
+            endpoint = "delay"
+        elif kind in ("range_start", "range_count"):
+            params.update(start=source["startLed"], count=source["ledCount"])
+            params["start" if kind == "range_start" else "count"] = value
+            endpoint = "range"
+        elif kind == "global_speed":
+            params["mode"] = "global" if value else "local"
+            if not value:
+                params.update({p: source[f"{p}Speed"] for p in ("start", "run", "stop")})
+            endpoint = "speed"
+        elif kind == "global_color":
+            params["mode"] = "global" if value else "local"
+            if not value and source.get("kelvin"):
+                endpoint = "white"
+                params.pop("mode")
+                params.update(kelvin=source["kelvin"], bri=source["bri"])
+            else:
+                endpoint = "color"
+                if not value:
+                    params.update({p: source[p] for p in ("hue", "sat", "bri")})
+        else:
+            raise ValueError("Unsupported parameter")
+        return await self.get(f"/api/ext/{target}/{endpoint}", **params)

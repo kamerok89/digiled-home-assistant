@@ -45,6 +45,14 @@ class DigiLedCoordinator(DataUpdateCoordinator):
             raise HomeAssistantError("digiLed command failed; check connectivity and API access") from err
         await self.async_request_refresh()
 
+    async def set_parameter(self, scene_id, kind, value):
+        try:
+            async with self.command_lock:
+                await self.api.set_parameter(scene_id, kind, value)
+        except (DigiLedError, KeyError) as err:
+            raise HomeAssistantError("Cannot update digiLed parameter") from err
+        await self.async_request_refresh()
+
 
 async def async_setup_entry(hass, entry):
     api = DigiLedApi(async_get_clientsession(hass), entry.data[CONF_HOST], entry.data.get(CONF_TOKEN, ""))

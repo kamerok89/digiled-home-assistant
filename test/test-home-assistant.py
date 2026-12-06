@@ -84,17 +84,17 @@ class ClientTests(unittest.IsolatedAsyncioTestCase):
                 "run": [{"index": 201, "name": "Solid Static"}, {"index": 202, "name": "Fallback"}],
                 "stop": [{"index": 51, "name": "Dim All Out"}],
             }}, 200),
-            "/i18n/pl.json": ({"scene_fx_start_name_1": "Rozjaśnienie całości",
-                "scene_fx_run_name_201": "Kolor stały", "scene_fx_stop_name_51": "Wygaszenie całości"}, 200),
+            "/i18n/pl.json": ({"scene_fx_start_name_1": "RozjaĹ›nienie caĹ‚oĹ›ci",
+                "scene_fx_run_name_201": "Kolor staĹ‚y", "scene_fx_stop_name_51": "Wygaszenie caĹ‚oĹ›ci"}, 200),
             "/i18n/en.json": ({"scene_fx_run_name_201": "Solid color"}, 200),
         }
 
     async def test_polish_catalog_and_fallback_preserve_ids(self):
         self.configure_effects()
         effects = await self.client.effects_for_language("pl")
-        self.assertEqual(effects["start"][0], {"index": 1, "name": "Rozjaśnienie całości"})
-        self.assertEqual(effects["run"][0], {"index": 201, "name": "Kolor stały"})
-        self.assertEqual(effects["stop"][0]["name"], "Wygaszenie całości")
+        self.assertEqual(effects["start"][0], {"index": 1, "name": "RozjaĹ›nienie caĹ‚oĹ›ci"})
+        self.assertEqual(effects["run"][0], {"index": 201, "name": "Kolor staĹ‚y"})
+        self.assertEqual(effects["stop"][0]["name"], "Wygaszenie caĹ‚oĹ›ci")
         self.assertEqual(effects["run"][1]["name"], "Fallback")
         await self.client.effects_for_language("pl")
         self.assertEqual(len(self.requests), 2)
@@ -105,7 +105,7 @@ class ClientTests(unittest.IsolatedAsyncioTestCase):
         effects = await self.client.effects_for_language("en")
         self.assertEqual(effects["run"][0]["name"], "Solid color")
         effects = await self.client.effects_for_language("pl")
-        self.assertEqual(effects["run"][0]["name"], "Kolor stały")
+        self.assertEqual(effects["run"][0]["name"], "Kolor staĹ‚y")
         self.assertEqual(len(self.requests), 6)
 
     async def test_dictionary_failure_keeps_control_and_retries(self):
@@ -119,12 +119,57 @@ class ClientTests(unittest.IsolatedAsyncioTestCase):
         self.client._effects_retry_at = 0
         self.routes["/i18n/pl.json"] = translated
         effects = await self.client.effects_for_language("pl")
-        self.assertEqual(effects["run"][0]["name"], "Kolor stały")
+        self.assertEqual(effects["run"][0]["name"], "Kolor staĹ‚y")
 
     async def test_invalid_language_never_becomes_a_path(self):
         self.configure_effects()
         await self.client.effects_for_language("../../unknown")
         self.assertEqual(self.requests[-1][0], "/i18n/en.json")
+
+    def configure_parameters(self):
+        scene = {"id": 2, "startSpeed": 100, "runSpeed": 200, "stopSpeed": 300,
+                 "startDelay": 1234, "stopDelay": 5678, "startLed": 10, "ledCount": 90,
+                 "hue": 210, "sat": 80, "bri": 70, "kelvin": 3000}
+        self.routes["/api/ext/scene"] = ({"ok": True, "scene": scene}, 200)
+        self.routes["/api/ext/global"] = ({"ok": True, "global": scene}, 200)
+
+    async def test_speed_changes_preserve_other_phases(self):
+        self.configure_parameters()
+        for phase in ("start", "run", "stop"):
+            await self.client.set_parameter(2, f"speed_{phase}", 999)
+            expected = {"id": "2", "mode": "local", "start": "100", "run": "200", "stop": "300"}
+            expected[phase] = "999"
+            self.assertEqual(self.requests[-1], ("/api/ext/scene/speed", "Bearer test-token", expected))
+        await self.client.set_parameter(0, "speed_run", 0)
+        self.assertEqual(self.requests[-1][2], {"start": "100", "run": "0", "stop": "300"})
+
+    async def test_delays_and_ranges_preserve_other_fields(self):
+        self.configure_parameters()
+        await self.client.set_parameter(2, "delay_stop", 60000)
+        self.assertEqual(self.requests[-1][2], {"id": "2", "start": "1234", "stop": "60000"})
+        await self.client.set_parameter(2, "range_start", 20)
+        self.assertEqual(self.requests[-1][2], {"id": "2", "start": "20", "count": "90"})
+        await self.client.set_parameter(2, "range_count", 50)
+        self.assertEqual(self.requests[-1][2], {"id": "2", "start": "10", "count": "50"})
+
+    async def test_global_switches_preserve_effective_color_and_speed(self):
+        self.configure_parameters()
+        await self.client.set_parameter(2, "global_speed", True)
+        self.assertEqual(self.requests[-1][2], {"id": "2", "mode": "global"})
+        await self.client.set_parameter(2, "global_speed", False)
+        self.assertEqual(self.requests[-1][2], {"id": "2", "mode": "local", "start": "100", "run": "200", "stop": "300"})
+        await self.client.set_parameter(2, "global_color", False)
+        self.assertEqual(self.requests[-1][0], "/api/ext/scene/white")
+        self.assertEqual(self.requests[-1][2], {"id": "2", "kelvin": "3000", "bri": "70"})
+        self.routes["/api/ext/scene"][0]["scene"]["kelvin"] = 0
+        await self.client.set_parameter(2, "global_color", False)
+        self.assertEqual(self.requests[-1][2], {"id": "2", "mode": "local", "hue": "210", "sat": "80", "bri": "70"})
+
+    async def test_failed_parameter_read_never_writes(self):
+        self.routes["/api/ext/scene"] = ({"ok": False}, 503)
+        with self.assertRaises(api.DigiLedError):
+            await self.client.set_parameter(2, "speed_run", 500)
+        self.assertEqual([r[0] for r in self.requests], ["/api/ext/scene"])
 
 
 class PackageTests(unittest.TestCase):

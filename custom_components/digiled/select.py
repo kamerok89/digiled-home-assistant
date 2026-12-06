@@ -1,6 +1,7 @@
 """Select configured Start/Run/Stop effects per scene."""
 from homeassistant.components.select import SelectEntity
 from homeassistant.core import callback
+from homeassistant.helpers.entity import EntityCategory
 from .const import DOMAIN
 from .entity import DigiLedEntity
 
@@ -9,6 +10,7 @@ PARALLEL_UPDATES = 1
 
 async def async_setup_entry(hass, entry, async_add_entities):
     coordinator = hass.data[DOMAIN][entry.entry_id]
+    async_add_entities([DigiLedColorOrder(coordinator)])
     known = set()
 
     @callback
@@ -60,3 +62,24 @@ class DigiLedEffect(DigiLedEntity, SelectEntity):
     async def async_select_option(self, option):
         await self.coordinator.command("scene/fx", id=self.scene_id,
                                        **{self.phase: self.effect_options[option]})
+
+
+class DigiLedColorOrder(DigiLedEntity, SelectEntity):
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_options = ["RGB", "RBG", "GRB", "GBR", "BRG", "BGR"]
+    _attr_icon = "mdi:palette"
+
+    def __init__(self, coordinator):
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{coordinator.info['device_id']}_color_order"
+
+    @property
+    def name(self):
+        return "Kolejność kolorów" if self.coordinator.data.get("lang") == "pl" else "Color order"
+
+    @property
+    def current_option(self):
+        return self.coordinator.data["state"]["global"].get("colorOrder")
+
+    async def async_select_option(self, option):
+        await self.coordinator.command("global/colororder", set=option)
