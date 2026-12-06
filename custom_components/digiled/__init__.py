@@ -26,8 +26,7 @@ class DigiLedCoordinator(DataUpdateCoordinator):
     async def _async_update_data(self):
         try:
             data = await self.api.get("/api/ext/scenes")
-            if not self.effects:
-                self.effects = (await self.api.get("/api/ext/effects"))["effects"]
+            self.effects = await self.api.effects_for_language(data.get("lang", "en"))
             if not isinstance(data.get("scenes"), list) or not isinstance(data.get("state"), dict):
                 raise DigiLedError("Invalid scenes response")
             if "schemes.read" in self.info.get("capabilities", []):

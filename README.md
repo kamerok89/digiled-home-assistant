@@ -25,7 +25,10 @@ Zmianę adresu lub tokenu obsługuje menu Konfiguruj ponownie / Reconfigure.
 
 - Główne światło LED i osobne światła scen: włączanie, jasność, kolor HS.
 - Temperatura bieli 2200–6500 K, gdy firmware ogłasza jej obsługę.
-- Wybór efektów Start, Run i Stop dla każdej sceny.
+- Wybór efektów Start, Run i Stop dla każdej sceny. Nazwy efektów pochodzą ze słownika
+  urządzenia i odpowiadają językowi ustawionemu w digiLed (polski/angielski).
+  Zmiana języka jest wykrywana przy kolejnym odczycie, bez restartu HA.
+  Brak tłumaczenia zachowuje techniczną nazwę efektu.
 - Uruchamianie zapisanych schematów i dwa tryby zatrzymania, gdy API je obsługuje.
 - Stan odczytywany co 5 sekund i po poleceniach; nowe sceny dodawane automatycznie.
 - Wersja firmware i odnośnik do portalu w informacjach urządzenia.

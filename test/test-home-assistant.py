@@ -18,6 +18,7 @@ class ClientTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.requests = []
         self.status = 200
+        self.routes = {}
         self.payload = {"ok": True, "product": "digiLed", "device_id": "test-id"}
 
         async def handler(request):
@@ -26,7 +27,8 @@ class ClientTests(unittest.IsolatedAsyncioTestCase):
                 raise web.HTTPFound("/api/search")
             if request.path == "/invalid-json":
                 return web.Response(text="invalid", content_type="application/json")
-            return web.json_response(self.payload, status=self.status)
+            payload, status = self.routes.get(request.path, (self.payload, self.status))
+            return web.json_response(payload, status=status)
 
         app = web.Application()
         app.router.add_get("/{path:.*}", handler)
@@ -74,6 +76,55 @@ class ClientTests(unittest.IsolatedAsyncioTestCase):
         for path in ("/redirect", "/invalid-json"):
             with self.assertRaises(api.DigiLedError):
                 await self.client.get(path)
+
+    def configure_effects(self):
+        self.routes = {
+            "/api/ext/effects": ({"ok": True, "effects": {
+                "start": [{"index": 1, "name": "Dim All In"}],
+                "run": [{"index": 201, "name": "Solid Static"}, {"index": 202, "name": "Fallback"}],
+                "stop": [{"index": 51, "name": "Dim All Out"}],
+            }}, 200),
+            "/i18n/pl.json": ({"scene_fx_start_name_1": "Rozjaśnienie całości",
+                "scene_fx_run_name_201": "Kolor stały", "scene_fx_stop_name_51": "Wygaszenie całości"}, 200),
+            "/i18n/en.json": ({"scene_fx_run_name_201": "Solid color"}, 200),
+        }
+
+    async def test_polish_catalog_and_fallback_preserve_ids(self):
+        self.configure_effects()
+        effects = await self.client.effects_for_language("pl")
+        self.assertEqual(effects["start"][0], {"index": 1, "name": "Rozjaśnienie całości"})
+        self.assertEqual(effects["run"][0], {"index": 201, "name": "Kolor stały"})
+        self.assertEqual(effects["stop"][0]["name"], "Wygaszenie całości")
+        self.assertEqual(effects["run"][1]["name"], "Fallback")
+        await self.client.effects_for_language("pl")
+        self.assertEqual(len(self.requests), 2)
+
+    async def test_language_change_refreshes_catalog(self):
+        self.configure_effects()
+        await self.client.effects_for_language("pl")
+        effects = await self.client.effects_for_language("en")
+        self.assertEqual(effects["run"][0]["name"], "Solid color")
+        effects = await self.client.effects_for_language("pl")
+        self.assertEqual(effects["run"][0]["name"], "Kolor stały")
+        self.assertEqual(len(self.requests), 6)
+
+    async def test_dictionary_failure_keeps_control_and_retries(self):
+        self.configure_effects()
+        translated = self.routes["/i18n/pl.json"]
+        self.routes["/i18n/pl.json"] = ({}, 404)
+        effects = await self.client.effects_for_language("pl")
+        self.assertEqual(effects["run"][0]["name"], "Solid Static")
+        await self.client.effects_for_language("pl")
+        self.assertEqual(len(self.requests), 2)
+        self.client._effects_retry_at = 0
+        self.routes["/i18n/pl.json"] = translated
+        effects = await self.client.effects_for_language("pl")
+        self.assertEqual(effects["run"][0]["name"], "Kolor stały")
+
+    async def test_invalid_language_never_becomes_a_path(self):
+        self.configure_effects()
+        await self.client.effects_for_language("../../unknown")
+        self.assertEqual(self.requests[-1][0], "/i18n/en.json")
 
 
 class PackageTests(unittest.TestCase):

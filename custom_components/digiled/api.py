@@ -1,5 +1,6 @@
 """Local digiLed External API client. Never log credentials."""
 import asyncio
+from time import monotonic
 from urllib.parse import urlsplit
 
 import aiohttp
@@ -30,8 +31,11 @@ class DigiLedApi:
         self.session = session
         self.host = normalize_host(host)
         self.token = token
+        self._effects_language = None
+        self._effects = None
+        self._effects_retry_at = 0
 
-    async def get(self, path, **params):
+    async def get(self, path, *, require_ok=True, **params):
         headers = {"Authorization": f"Bearer {self.token}"} if self.token else {}
         try:
             async with self.session.get(
@@ -42,7 +46,7 @@ class DigiLedApi:
                     raise DigiLedAuthError("Token rejected or API access denied")
                 response.raise_for_status()
                 data = await response.json()
-                if not isinstance(data, dict) or data.get("ok") is not True:
+                if not isinstance(data, dict) or (require_ok and data.get("ok") is not True):
                     raise DigiLedError("API disabled or command rejected")
                 return data
         except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as err:
@@ -54,3 +58,31 @@ class DigiLedApi:
             raise DigiLedError("Not a supported digiLed controller")
         await self.get("/api/ext/scenes")
         return info
+
+    async def effects_for_language(self, language):
+        """Use the controller's own portal dictionary, retaining numeric IDs."""
+        language = language if language in ("pl", "en") else "en"
+        if (self._effects is not None and language == self._effects_language
+                and monotonic() < self._effects_retry_at):
+            return self._effects
+        catalog = (await self.get("/api/ext/effects"))["effects"]
+        if not isinstance(catalog, dict):
+            raise DigiLedError("Invalid effect catalog")
+        try:
+            names = await self.get(f"/i18n/{language}.json", require_ok=False)
+        except DigiLedError:
+            # Missing/older filesystem must not disable light control.
+            names = {}
+            retry_at = monotonic() + 60
+        else:
+            retry_at = float("inf")
+        localized = {}
+        for phase in ("start", "run", "stop"):
+            localized[phase] = []
+            for effect in catalog.get(phase, []):
+                name = names.get(f"scene_fx_{phase}_name_{effect['index']}")
+                localized[phase].append({**effect, "name": name if isinstance(name, str) and name.strip() else effect["name"]})
+        self._effects = localized
+        self._effects_language = language
+        self._effects_retry_at = retry_at
+        return localized
