@@ -1,5 +1,7 @@
 # digiLed dla Home Assistant
 
+![digiLed](custom_components/digiled/brand/logo.png)
+
 Lokalna integracja kontrolerów digiLed przez External API. Bez MQTT i chmury.
 
 ## Instalacja z linku
