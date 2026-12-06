@@ -171,6 +171,20 @@ class ClientTests(unittest.IsolatedAsyncioTestCase):
             await self.client.set_parameter(2, "speed_run", 500)
         self.assertEqual([r[0] for r in self.requests], ["/api/ext/scene"])
 
+    async def test_effect_256_is_sent_without_truncation(self):
+        await self.client.get("/api/ext/scene/fx", id=2, run=256)
+        self.assertEqual(self.requests[-1][2], {"id": "2", "run": "256"})
+
+    async def test_device_error_details_are_safe_and_actionable(self):
+        self.payload = {"ok": False, "error": "invalid_parameter", "parameter": "run"}
+        self.status = 400
+        with self.assertRaisesRegex(api.DigiLedError, "HTTP 400: error=invalid_parameter, parameter=run"):
+            await self.client.get("/api/ext/scene/fx", id=2, run=256)
+        self.payload = {"ok": False, "error": "token=secret value", "parameter": "http://secret"}
+        with self.assertRaises(api.DigiLedError) as caught:
+            await self.client.get("/api/ext/scene/fx", id=2, run=256)
+        self.assertNotIn("secret", str(caught.exception))
+
 
 class PackageTests(unittest.TestCase):
     def test_origins(self):

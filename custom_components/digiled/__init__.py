@@ -49,7 +49,7 @@ class DigiLedCoordinator(DataUpdateCoordinator):
                 response = await self.api.get(f"/api/ext/{path}", **params)
                 self._apply_command_response(response, path, params)
         except DigiLedError as err:
-            raise HomeAssistantError("digiLed command failed; check connectivity and API access") from err
+            raise HomeAssistantError(f"Polecenie digiLed odrzucone: {err}") from err
         self._request_refresh_in_background()
 
     async def set_parameter(self, scene_id, kind, value):
@@ -58,7 +58,7 @@ class DigiLedCoordinator(DataUpdateCoordinator):
                 response = await self.api.set_parameter(scene_id, kind, value)
                 self._apply_command_response(response)
         except (DigiLedError, KeyError) as err:
-            raise HomeAssistantError("Cannot update digiLed parameter") from err
+            raise HomeAssistantError(f"Nie można zmienić parametru digiLed: {err}") from err
         self._request_refresh_in_background()
 
     def _apply_command_response(self, response, path="", params=None):

@@ -1,5 +1,6 @@
 """Local digiLed External API client. Never log credentials."""
 import asyncio
+import re
 from time import monotonic
 from urllib.parse import urlsplit
 
@@ -44,10 +45,19 @@ class DigiLedApi:
             ) as response:
                 if response.status in (401, 403):
                     raise DigiLedAuthError("Token rejected or API access denied")
-                response.raise_for_status()
-                data = await response.json()
-                if not isinstance(data, dict) or (require_ok and data.get("ok") is not True):
-                    raise DigiLedError("API disabled or command rejected")
+                try:
+                    data = await response.json()
+                except (aiohttp.ClientError, ValueError):
+                    data = None
+                if response.status >= 400 or not isinstance(data, dict) or (require_ok and data.get("ok") is not True):
+                    details = []
+                    # Do not expose raw bodies, URLs, credentials or arbitrary text.
+                    for key in ("error", "parameter"):
+                        value = (data or {}).get(key) if isinstance(data, dict) else None
+                        if isinstance(value, str) and re.fullmatch(r"[a-zA-Z0-9_/-]{1,48}", value):
+                            details.append(f"{key}={value}")
+                    suffix = ", ".join(details)
+                    raise DigiLedError(f"HTTP {response.status}" + (f": {suffix}" if suffix else ": invalid API response"))
                 return data
         except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as err:
             raise DigiLedError("Cannot communicate with digiLed") from err

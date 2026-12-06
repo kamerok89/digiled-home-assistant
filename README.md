@@ -116,3 +116,10 @@ odpowiednie sensory niedostępne; nie blokują działania świateł. Integracja
 nie loguje się automatycznie hasłem portalu ani nie zmienia ustawień diagnostyki.
 Nowe sensory wykorzystują istniejące `/api/diag/perf/live` i
 `/api/diag/perf/storage`; ta zmiana nie wymaga aktualizacji firmware.
+
+## Efekt Demo o identyfikatorze 256
+
+W firmware do 2.0.0.151 katalog zawiera efekt **256: Demo – Ślepy Los**, ale walidator
+HTTP odrzuca jego identyfikator. Naprawa jest w firmware **2.0.0.152**. Zaktualizuj
+kontroler przez portal digiLed. Integracja 1.2.1 dodatkowo pokazuje kod HTTP i nazwę
+błędnego parametru zwrócone przez urządzenie, zamiast ogólnego błędu połączenia.
