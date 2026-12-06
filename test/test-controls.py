@@ -1,6 +1,7 @@
 """Entity behavior tests using minimal HA interfaces (not a full HA runtime)."""
 import asyncio
 import importlib.util
+from enum import IntFlag
 from pathlib import Path
 import sys
 import types
@@ -21,6 +22,8 @@ class SensorEntity: pass
 class BinarySensorEntity: pass
 class HAError(Exception): pass
 class LightEntity: pass
+class LightFeature(IntFlag):
+    EFFECT = 4
 
 class CoordinatorStub:
     def __init__(self, hass, logger, **kwargs):
@@ -51,7 +54,7 @@ def load_modules():
     module("homeassistant.components.sensor", SensorEntity=SensorEntity, SensorDeviceClass=types.SimpleNamespace(DURATION="duration", TEMPERATURE="temperature", FREQUENCY="frequency", DATA_SIZE="data_size"), SensorStateClass=types.SimpleNamespace(MEASUREMENT="measurement"))
     module("homeassistant.components.binary_sensor", BinarySensorEntity=BinarySensorEntity, BinarySensorDeviceClass=types.SimpleNamespace(PROBLEM="problem"))
     module("homeassistant.core", callback=lambda f: f)
-    module("homeassistant.components.light", LightEntity=LightEntity,
+    module("homeassistant.components.light", LightEntity=LightEntity, LightEntityFeature=LightFeature, ATTR_EFFECT="effect",
            ColorMode=types.SimpleNamespace(HS="hs", COLOR_TEMP="color_temp"),
            ATTR_BRIGHTNESS="brightness", ATTR_HS_COLOR="hs_color", ATTR_COLOR_TEMP_KELVIN="color_temp_kelvin")
     module("homeassistant.const", CONF_HOST="host", CONF_TOKEN="token")
@@ -154,6 +157,7 @@ class CommandLatencyTests(unittest.IsolatedAsyncioTestCase):
         self.api = types.SimpleNamespace(get=AsyncMock(return_value={"ok": True, "state": {}}),
                                          effects_for_language=AsyncMock(return_value={}))
         self.c = M["__init__"].DigiLedCoordinator(None, entry, self.api, {"device_id": "test"})
+        self.c.effects = {"run": [{"index": 201, "name": "Kolor stały"}, {"index": 256, "name": "Demo – Ślepy Los"}]}
         self.c.data = {"scenes": [{"id": 2, "running": True, "desiredOn": True},
                                  {"id": 3, "running": False, "desiredOn": False}],
                        "state": {"global": {}}}
@@ -217,6 +221,32 @@ class CommandLatencyTests(unittest.IsolatedAsyncioTestCase):
         requested = M["light"].scene_requested_on
         self.assertTrue(requested({"running": True}))
         self.assertFalse(requested({"running": True, "desiredOn": False}))
+
+    async def test_native_effect_change_does_not_restart_active_scene(self):
+        light = M["light"].DigiLedLight(self.c, 2)
+        self.c.data["scenes"][0]["fxRun"] = 201
+        self.assertEqual(light.effect, "201: Kolor stały")
+        self.assertIn("256: Demo – Ślepy Los", light.effect_list)
+        await light.async_turn_on(effect="256: Demo – Ślepy Los")
+        self.api.get.assert_awaited_once_with("/api/ext/scene/fx", id=2, run=256)
+
+    async def test_native_effect_on_stopped_scene_starts_it(self):
+        self.c.data["scenes"][0]["desiredOn"] = False
+        light = M["light"].DigiLedLight(self.c, 2)
+        await light.async_turn_on(effect="201: Kolor stały")
+        self.assertEqual([call.args[0] for call in self.api.get.await_args_list], ["/api/ext/scene/fx", "/api/ext/scene/on"])
+
+    async def test_invalid_effect_does_not_send_commands(self):
+        light = M["light"].DigiLedLight(self.c, 2)
+        with self.assertRaises(HAError): await light.async_turn_on(effect="missing")
+        self.api.get.assert_not_awaited()
+        global_light = M["light"].DigiLedLight(self.c, 0)
+        self.assertIsNone(global_light.effect_list)
+
+    async def test_color_change_does_not_replay_start(self):
+        light = M["light"].DigiLedLight(self.c, 2)
+        await light.async_turn_on(hs_color=(120, 80))
+        self.api.get.assert_awaited_once_with("/api/ext/scene/color", id=2, mode="local", hue=120, sat=80, bri=100)
 
 
 class TelemetryTests(unittest.IsolatedAsyncioTestCase):

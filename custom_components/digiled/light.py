@@ -1,8 +1,9 @@
 """Global and individual scene lights."""
 from homeassistant.components.light import (
-    LightEntity, ColorMode, ATTR_BRIGHTNESS, ATTR_HS_COLOR, ATTR_COLOR_TEMP_KELVIN,
+    LightEntity, LightEntityFeature, ColorMode, ATTR_EFFECT, ATTR_BRIGHTNESS, ATTR_HS_COLOR, ATTR_COLOR_TEMP_KELVIN,
 )
 from homeassistant.core import callback
+from homeassistant.exceptions import HomeAssistantError
 from .const import DOMAIN
 from .entity import DigiLedEntity
 
@@ -39,6 +40,7 @@ class DigiLedLight(DigiLedEntity, LightEntity):
     def __init__(self, coordinator, scene_id):
         super().__init__(coordinator)
         self.scene_id = scene_id
+        self._attr_supported_features = LightEntityFeature.EFFECT if scene_id else LightEntityFeature(0)
         self._attr_unique_id = f"{coordinator.info['device_id']}_light_{scene_id}"
         self._attr_supported_color_modes = {ColorMode.HS}
         if "white.temperature" in coordinator.info.get("capabilities", []):
@@ -84,11 +86,32 @@ class DigiLedLight(DigiLedEntity, LightEntity):
         return ColorMode.COLOR_TEMP if self.color_temp_kelvin and ColorMode.COLOR_TEMP in self.supported_color_modes else ColorMode.HS
 
     @property
+    def effect_options(self):
+        if not self.scene_id:
+            return {}
+        return {f"{e['index']}: {e['name']}": e["index"] for e in self.coordinator.effects.get("run", [])}
+
+    @property
+    def effect_list(self):
+        return list(self.effect_options) if self.scene_id else None
+
+    @property
+    def effect(self):
+        current = (self.scene or {}).get("fxRun")
+        return next((name for name, effect_id in self.effect_options.items() if effect_id == current), None)
+
+    @property
     def extra_state_attributes(self):
         s = self.scene or {}
         return {key: s[key] for key in ("state", "activeEffectName", "useGlobalColor") if key in s}
 
     async def async_turn_on(self, **kwargs):
+        was_on = self.is_on
+        if ATTR_EFFECT in kwargs:
+            selected = kwargs[ATTR_EFFECT]
+            if selected not in self.effect_options:
+                raise HomeAssistantError("Unknown digiLed Run effect")
+            await self.coordinator.command("scene/fx", id=self.scene_id, run=self.effect_options[selected])
         target = "scene" if self.scene_id else "global"
         params = {"id": self.scene_id} if self.scene_id else {}
         bri = round(kwargs.get(ATTR_BRIGHTNESS, self.brightness) * 100 / 255)
@@ -105,8 +128,10 @@ class DigiLedLight(DigiLedEntity, LightEntity):
                     params["mode"] = "local"
                 await self.coordinator.command(f"{target}/color", **params,
                                                hue=round(h), sat=round(s), bri=bri)
-        await self.coordinator.command("scene/on" if self.scene_id else "scenes/on",
-                                       **({"id": self.scene_id} if self.scene_id else {}))
+        # Updating an active scene must not replay its Start animation.
+        if not was_on or not kwargs:
+            await self.coordinator.command("scene/on" if self.scene_id else "scenes/on",
+                                           **({"id": self.scene_id} if self.scene_id else {}))
 
     async def async_turn_off(self, **kwargs):
         await self.coordinator.command("scene/off" if self.scene_id else "scenes/off",

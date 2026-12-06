@@ -123,3 +123,26 @@ W firmware do 2.0.0.151 katalog zawiera efekt **256: Demo – Ślepy Los**, ale 
 HTTP odrzuca jego identyfikator. Naprawa jest w firmware **2.0.0.152**. Zaktualizuj
 kontroler przez portal digiLed. Integracja 1.2.1 dodatkowo pokazuje kod HTTP i nazwę
 błędnego parametru zwrócone przez urządzenie, zamiast ogólnego błędu połączenia.
+
+## Efekt w standardowym oknie światła i wspólny panel
+
+Od 1.3.0 światła poszczególnych scen udostępniają natywną funkcję **Efekt**.
+Po kliknięciu światła HA może wyświetlić listę efektów Run obok podstawowych
+kontrolek koloru i jasności. Lista i nazwy odpowiadają ustawieniom digiLed.
+Zmiana efektu na włączonej scenie nie odtwarza ponownie animacji Start;
+wybór efektu na wyłączonej scenie przez `light.turn_on` ustawia go i włącza scenę.
+Światło główne LED nie udostępnia wyboru efektu, ponieważ sceny mogą mieć różne efekty.
+
+Standardowy model światła HA nie ma parametru szybkości efektu. Szybkość pozostaje
+encją `number`, a efekty Start/Stop i dodatkowy Run pozostają encjami `select`.
+Żeby zebrać to w jednym miejscu, na edytowalnym pulpicie dodaj standardową kartę
+**Encje**, a następnie wybierz encje po nazwach, np.:
+
+- Święta (światło),
+- Święta Run (wybór efektu),
+- Święta Szybkość Run (suwak),
+- opcjonalnie Święta Szybkość Start, Święta Szybkość Stop i efekty Start/Stop.
+
+Nie potrzeba dodatkowych kart z katalogu. Kartę dodaje się do własnego pulpitu;
+automatyczny widok Światła HA nie zbiera w jednej płytce encji `number` i `select`.
+Instrukcja HA: https://www.home-assistant.io/dashboards/entities/
